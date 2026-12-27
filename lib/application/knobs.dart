@@ -1,3 +1,4 @@
+import '../domain/envelope.dart';
 import '../domain/clock.dart';
 import '../domain/project.dart';
 import 'state.dart';
@@ -52,13 +53,9 @@ class Knob {
 }
 
 const _maxSemitones = 24;
-const _maxAttack = 1.0;
-const _maxDecay = 2.0;
-const _maxRelease = 2.0;
 const _minRegion = 0.005;
 
 String _percent(double value) => '${(value * 100).round()}';
-String _seconds(double value) => '${value.toStringAsFixed(2)} s';
 String _short(double value) =>
     value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
@@ -172,9 +169,8 @@ Knob _padKnob(
   AppState state,
   KnobTarget target, {
   required double value,
-  double max = 1,
   required double rest,
-  String Function(double value) display = _percent,
+  bool isTime = false,
   required PadSettings Function(PadSettings pad, double value) change,
 }) {
   final ref = state.selected;
@@ -182,9 +178,9 @@ Knob _padKnob(
       (project) => project.editPad(ref, (pad) => change(pad, value));
   return Knob(
     target: target,
-    value: value / max,
-    display: display(value),
-    set: (value) => set(value * max),
+    value: isTime ? placeOfStage(value) : value,
+    display: isTime ? '${(value * 1000).round()} ms' : _percent(value),
+    set: (value) => set(isTime ? stageAt(value) : value),
     press: set(rest),
   );
 }
@@ -241,18 +237,16 @@ List<Knob> _envelope(AppState state) {
       state,
       KnobTarget.attack,
       value: pad.attack,
-      max: _maxAttack,
+      isTime: true,
       rest: 0,
-      display: _seconds,
       change: (pad, value) => pad.copyWith(attack: value),
     ),
     _padKnob(
       state,
       KnobTarget.decay,
       value: pad.decay,
-      max: _maxDecay,
+      isTime: true,
       rest: 0,
-      display: _seconds,
       change: (pad, value) => pad.copyWith(decay: value),
     ),
     _padKnob(
@@ -266,9 +260,8 @@ List<Knob> _envelope(AppState state) {
       state,
       KnobTarget.release,
       value: pad.release,
-      max: _maxRelease,
+      isTime: true,
       rest: 0.03,
-      display: _seconds,
       change: (pad, value) => pad.copyWith(release: value),
     ),
   ];

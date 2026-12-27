@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_beatbox/application/state.dart';
 import 'package:open_beatbox/domain/controller.dart';
+import 'package:open_beatbox/domain/envelope.dart';
 import 'package:open_beatbox/domain/pattern.dart';
 import 'package:open_beatbox/domain/project.dart';
 
@@ -66,6 +67,22 @@ void main() {
     studio.actions.toggleRecord();
     expect(studio.state.playing, isTrue);
     studio.actions.stop();
+  });
+
+  test('an envelope is saved whole, and older projects have a plain one', () {
+    final pad = EnvelopePreset.pluck
+        .applyTo(const PadSettings())
+        .copyWith(hold: 0.2, bend: const PitchBend(semitones: -5, time: 0.3));
+    final json = pad.toJson();
+    expect(PadSettings.fromJson(json).toJson(), json);
+    json
+      ..remove('hold')
+      ..remove('curve')
+      ..remove('filter')
+      ..remove('bend');
+    final older = PadSettings.fromJson(json);
+    expect((older.hold, older.filter.kind), (0, FilterKind.off));
+    expect(placeOfStage(stageAt(0.4)), closeTo(0.4, 1e-9));
   });
 
   testWidgets('a pattern chosen while playing waits for the next bar', (

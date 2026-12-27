@@ -2,7 +2,7 @@
 //! Runs on the audio thread: it never allocates, locks or waits.
 
 use crate::bus::{Bus, BusMix, add};
-use crate::dsp::{Compressor, Frame};
+use crate::dsp::{Biquad, Compressor, FLAT, Frame, Shape, log_scale};
 use crate::punch::{PunchRack, Punches};
 use std::f32::consts::TAU;
 use std::sync::Arc;
@@ -15,11 +15,76 @@ const BLOCK: usize = 128;
 /// Shortest fade that does not click.
 const CUT_FADE: f32 = 0.006;
 const MIN_ATTACK: f32 = 0.001;
+/// The filter and the pitch of a voice move once every so many frames.
+const BEND_EVERY: usize = 16;
 
 pub struct Sample {
     /// Mono sounds have the same value on both sides.
     pub frames: Vec<Frame>,
     pub rate: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FilterKind {
+    #[default]
+    Off,
+    Lowpass,
+    Highpass,
+}
+
+/// A filter that moves by itself every time the pad is hit.
+#[derive(Clone, Copy, Default)]
+pub struct PadFilter {
+    pub kind: FilterKind,
+    /// From 0, the lowest, to 1.
+    pub cutoff: f32,
+    pub resonance: f32,
+    /// How far the envelope moves the cutoff, from -1 to 1.
+    pub amount: f32,
+    pub attack: f32,
+    pub decay: f32,
+    pub sustain: f32,
+}
+
+impl PadFilter {
+    fn shape(&self) -> Option<Shape> {
+        let q = FLAT + self.resonance * self.resonance * 9.0;
+        match self.kind {
+            FilterKind::Off => None,
+            FilterKind::Lowpass => Some(Shape::Lowpass { q }),
+            FilterKind::Highpass => Some(Shape::Highpass { q }),
+        }
+    }
+
+    fn hertz(&self, time: f32) -> f32 {
+        let envelope = stages(time, self.attack, 0.0, self.decay, self.sustain, 0.0);
+        let place = (self.cutoff + self.amount * envelope).clamp(0.0, 1.0);
+        log_scale(30.0, 18_000.0, place)
+    }
+}
+
+/// The pitch starts this many semitones away and comes back in `time` seconds.
+#[derive(Clone, Copy, Default)]
+pub struct PitchBend {
+    pub semitones: f32,
+    pub time: f32,
+}
+
+/// Height at `time` of an envelope that rises, holds, and falls to `sustain`.
+/// `curve` goes from 0, straight lines, to 1, where most of the movement comes first.
+fn stages(time: f32, attack: f32, hold: f32, decay: f32, sustain: f32, curve: f32) -> f32 {
+    let bend = 1.0 + curve * 4.0;
+    if time < attack {
+        return 1.0 - (1.0 - time / attack).powf(bend);
+    }
+    let falling = time - attack - hold;
+    if falling < 0.0 {
+        1.0
+    } else if falling < decay {
+        sustain + (1.0 - sustain) * (1.0 - falling / decay).powf(bend)
+    } else {
+        sustain
+    }
 }
 
 /// One sound to play. `key` is the group times 16 plus the pad.
@@ -35,9 +100,14 @@ pub struct Play {
     pub end: f32,
     pub semitones: f32,
     pub attack: f32,
+    pub hold: f32,
     pub decay: f32,
     pub sustain: f32,
     pub release: f32,
+    /// See [`stages`].
+    pub curve: f32,
+    pub filter: PadFilter,
+    pub bend: PitchBend,
     pub level: f32,
     /// Audio time, in seconds. In the past it means now.
     pub when: f64,
@@ -80,6 +150,9 @@ struct Voice {
     /// Where it is in the sample.
     position: f64,
     step: f64,
+    /// The step when nothing bends the pitch.
+    steady_step: f64,
+    filter: Biquad,
     region: (f64, f64),
     /// From this frame on it fades out, in about this many seconds.
     fade: Option<(i64, f32)>,
@@ -168,9 +241,13 @@ impl Synth {
                     end,
                     semitones: 0.0,
                     attack: 0.0,
+                    hold: 0.0,
                     decay: 0.0,
                     sustain: 1.0,
                     release: CUT_FADE,
+                    curve: 0.0,
+                    filter: PadFilter::default(),
+                    bend: PitchBend::default(),
                     level: 1.0,
                     when: 0.0,
                 };
@@ -281,8 +358,11 @@ impl Voice {
         let start = f64::from(play.start) * length;
         let end = (f64::from(play.end) * length).max(start + 0.005 * f64::from(play.sample.rate));
         let pitch = f64::from(play.semitones / 12.0).exp2();
+        let step = pitch * f64::from(play.sample.rate) / f64::from(rate);
         Self {
-            step: pitch * f64::from(play.sample.rate) / f64::from(rate),
+            step,
+            steady_step: step,
+            filter: Biquad::default(),
             position: start,
             region: (start, end),
             first,
@@ -306,6 +386,10 @@ impl Voice {
             if at < self.first {
                 continue;
             }
+            let age = (at - self.first) as usize;
+            if age.is_multiple_of(BEND_EVERY) {
+                self.bend(age as f32 / rate, rate);
+            }
             if self.position >= self.region.1 {
                 if !self.play.looped {
                     return false;
@@ -322,29 +406,45 @@ impl Voice {
                 }
                 level *= (-since * 4.0 / seconds.max(0.004)).exp();
             }
-            *sum = add(*sum, self.read(), level);
+            let mut sound = self.read();
+            if self.play.filter.kind != FilterKind::Off {
+                sound = self.filter.next(sound);
+            }
+            *sum = add(*sum, sound, level);
             self.position += self.step;
         }
         true
     }
 
-    fn envelope(&self, time: f32, rate: f32) -> f32 {
-        let Play {
-            attack,
-            decay,
-            sustain,
-            looped,
-            ..
-        } = self.play;
-        let rise = attack.max(MIN_ATTACK);
-        let level = if time < rise {
-            time / rise
-        } else if time < rise + decay {
-            1.0 - (1.0 - sustain) * ((time - rise) / decay)
+    /// Moves the pitch and the filter to where they are `time` seconds after the hit.
+    fn bend(&mut self, time: f32, rate: f32) {
+        let PitchBend {
+            semitones,
+            time: length,
+        } = self.play.bend;
+        self.step = if time < length {
+            // Fast at first, as in the kick of a drum machine.
+            let left = (1.0 - time / length).powi(3);
+            self.steady_step * f64::from(semitones * left / 12.0).exp2()
         } else {
-            sustain
+            self.steady_step
         };
-        if looped {
+        if let Some(shape) = self.play.filter.shape() {
+            self.filter.tune(shape, self.play.filter.hertz(time), rate);
+        }
+    }
+
+    fn envelope(&self, time: f32, rate: f32) -> f32 {
+        let play = &self.play;
+        let level = stages(
+            time,
+            play.attack.max(MIN_ATTACK),
+            play.hold,
+            play.decay,
+            play.sustain,
+            play.curve,
+        );
+        if play.looped {
             return level;
         }
         // Whatever stage it has reached, the sound ends without a click.
@@ -392,9 +492,13 @@ mod tests {
             end: 1.0,
             semitones: 0.0,
             attack: 0.0,
+            hold: 0.0,
             decay: 0.0,
             sustain: 1.0,
             release: 0.03,
+            curve: 0.0,
+            filter: PadFilter::default(),
+            bend: PitchBend::default(),
             level: 1.0,
             when,
         }
@@ -441,6 +545,50 @@ mod tests {
         high.semitones = 12.0;
         synth.handle(Command::Play(high, None));
         assert!(run(&mut synth, 0.1)[2_450..].iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn an_envelope_goes_through_its_stages() {
+        let level = |time, curve| stages(time, 0.1, 0.2, 0.4, 0.5, curve);
+        assert_eq!(level(0.05, 0.0), 0.5);
+        assert_eq!(level(0.2, 0.0), 1.0);
+        assert!((level(0.5, 0.0) - 0.75).abs() < 1e-4);
+        assert!(level(0.5, 1.0) < 0.6);
+        assert_eq!(level(2.0, 1.0), 0.5);
+    }
+
+    #[test]
+    fn a_pitch_bend_from_above_ends_sooner() {
+        let mut synth = synth();
+        let mut kick = play(0, steady(0.1), 0.0);
+        kick.bend = PitchBend {
+            semitones: 24.0,
+            time: 0.1,
+        };
+        synth.handle(Command::Play(kick, None));
+        let heard = run(&mut synth, 0.1);
+        assert!(heard[1_000] > 0.4);
+        assert!(heard[4_000..].iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn a_pad_filter_opens_with_its_envelope() {
+        let mut synth = synth();
+        let mut muted = play(0, steady(1.0), 0.0);
+        // A steady level has no highs: a highpass removes it, once it has closed.
+        muted.filter = PadFilter {
+            kind: FilterKind::Highpass,
+            cutoff: 0.6,
+            resonance: 0.0,
+            amount: -0.6,
+            attack: 0.0,
+            decay: 0.3,
+            sustain: 0.0,
+        };
+        synth.handle(Command::Play(muted, None));
+        let heard = run(&mut synth, 0.5);
+        assert!(heard[60] > 0.3);
+        assert!(heard[20_000].abs() < 0.01);
     }
 
     #[test]

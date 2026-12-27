@@ -100,3 +100,29 @@ List<double> peaks(Sound sound, Region region, int columns) {
     return peak;
   });
 }
+
+/// Shows a [factor] times smaller part of the sound. What is at [around] stays where it is.
+Region zoomed(
+  Region view,
+  double factor,
+  double around, {
+  required double smallest,
+}) {
+  final span = view.end - view.start;
+  final wanted = (span / factor).clamp(min(1.0, smallest), 1.0).toDouble();
+  final before = (around - view.start) / span;
+  return _inside(around - before * wanted, wanted);
+}
+
+/// Moves along the sound without going past its ends.
+Region movedBy(Region view, double distance) =>
+    _inside(view.start + distance, view.end - view.start);
+
+/// A part [span] long with [place] in the middle, or as close as the ends allow.
+Region centredOn(double place, double span) =>
+    _inside(place - min(1.0, span) / 2, min(1.0, span));
+
+Region _inside(double start, double span) {
+  final from = start.clamp(0.0, 1.0 - span);
+  return (start: from, end: from + span);
+}

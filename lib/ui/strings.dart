@@ -6,8 +6,11 @@ import '../application/sides.dart';
 import '../application/state.dart';
 import '../domain/clock.dart';
 import '../domain/effects.dart';
+import '../domain/envelope.dart';
 import '../domain/pattern.dart';
+import '../domain/project.dart';
 import '../domain/scales.dart';
+import 'widgets/envelope_editor.dart';
 
 bool _italian = true;
 
@@ -144,9 +147,9 @@ abstract final class Strings {
   };
 
   static String metronome(MetronomeMode mode) => switch (mode) {
-    MetronomeMode.off => _t('Click: off', 'Click: no'),
-    MetronomeMode.recording => 'Click: rec',
-    MetronomeMode.always => _t('Click: on', 'Click: sì'),
+    MetronomeMode.off => _t('Click: off', 'Click: spento'),
+    MetronomeMode.recording => _t('Click: with Rec', 'Click: solo con Rec'),
+    MetronomeMode.always => _t('Click: always', 'Click: sempre'),
   };
 
   static String stickMode(StickMode mode) => switch (mode) {
@@ -220,8 +223,10 @@ abstract final class Strings {
   static const pads = 'Pad';
   static const shift = 'Shift';
   static String get empty => _t('Empty', 'Vuoto');
-  static String get tap => _t('Tap', 'Batti');
-  static String get countIn => _t('Count-in', 'Conteggio');
+  static String get tap => _t('Tap the tempo', 'Batti il tempo');
+  static String countIn({required bool on}) => on
+      ? _t('Count-in: on', 'Conteggio: sì')
+      : _t('Count-in: off', 'Conteggio: no');
   static String get showPanel => _t('Show the BeatBox', 'Mostra il BeatBox');
   static String get hidePanel => _t('Hide the BeatBox', 'Nascondi il BeatBox');
   static String get close => _t('Close', 'Chiudi');
@@ -413,6 +418,55 @@ abstract final class Strings {
   static String get sustain => _t('Sustain', 'Sostegno');
   static String get release => _t('Release', 'Rilascio');
 
+  static String get hold => _t('Hold', 'Tenuta');
+  static String get curve => _t('Curve', 'Curva');
+  static String get presets => _t('Start from', 'Parti da');
+  static String preset(EnvelopePreset preset) => switch (preset) {
+    EnvelopePreset.plain => _t('As recorded', 'Suono originale'),
+    EnvelopePreset.short => _t('Short', 'Corto e secco'),
+    EnvelopePreset.punch => _t('Punch', 'Più botta'),
+    EnvelopePreset.soft => _t('Soft', 'Morbido'),
+    EnvelopePreset.swell => _t('Swell', 'Entra piano'),
+    EnvelopePreset.pluck => _t('Plucked', 'Pizzicato'),
+  };
+  static String envelopeTarget(EnvelopeTarget target) => switch (target) {
+    EnvelopeTarget.volume => _t('Volume', 'Volume'),
+    EnvelopeTarget.filter => _t('Filter', 'Filtro'),
+    EnvelopeTarget.pitch => _t('Pitch', 'Intonazione'),
+  };
+  static String filterKind(FilterKind kind) => switch (kind) {
+    FilterKind.off => _t('Off', 'Spento'),
+    FilterKind.lowpass => _t('Removes highs', 'Toglie gli acuti'),
+    FilterKind.highpass => _t('Removes lows', 'Toglie i bassi'),
+  };
+  static String get envelopeHint => _t(
+    'Drag the three points, or use the controls below.',
+    'Trascina i tre punti, oppure usa i comandi qui sotto.',
+  );
+  static String get releaseHint => _t(
+    'This pad plays to the end, so its release is not heard. Tick “Plays while held” to use it.',
+    'Questo pad suona fino in fondo, quindi il rilascio non si sente. Attiva «Suona finché lo '
+        'tieni» per usarlo.',
+  );
+  static String get filterHint => _t(
+    'A filter for this pad only. With Movement it opens or closes by itself at every hit.',
+    'Un filtro solo per questo pad. Con Movimento si apre o si chiude da solo a ogni colpo.',
+  );
+  static String get cutoff => _t('Frequency', 'Frequenza');
+  static String get resonance => _t('Resonance', 'Risonanza');
+  static String get movement => _t('Movement', 'Movimento');
+  static String get bendHint => _t(
+    'The sound starts higher or lower and slides to its own note. At 0 it does not slide.',
+    'Il suono parte più acuto o più grave e scivola fino alla sua nota. A 0 non scivola.',
+  );
+  static String get bendFrom =>
+      _t('Starts from, in semitones', 'Parte da, in semitoni');
+  static String get bendTime => _t('Arrives in', 'Arriva in');
+  static String get searchGuide => _t('Search the guide', 'Cerca nella guida');
+  static String get notInGuide => _t(
+    'Nothing found. Try another word.',
+    'Non trovo nulla. Prova con un\'altra parola.',
+  );
   static String get locked => _t('Locked', 'Bloccato');
 
   static String get language => _t('Language', 'Lingua');
@@ -465,8 +519,17 @@ abstract final class Strings {
   static String get parts => _t('Parts', 'Parti');
   static String get sensitivity => _t('Sensitivity', 'Sensibilità');
   static String get clearCuts => _t('Remove cuts', 'Togli i tagli');
-  static String get zoom => 'Zoom';
-  static String get scroll => _t('Move along', 'Scorri');
+  static String get zoomIn => _t('Zoom in', 'Ingrandisci');
+  static String get zoomOut => _t('Zoom out', 'Riduci');
+  static String get showStart => _t('Look at the start', "Vedi l'inizio");
+  static String get showEnd => _t('Look at the end', 'Vedi la fine');
+  static String get showAll => _t('Show all', 'Vedi tutto');
+  static String get zoomHint => _t(
+    'Pinch the waveform with two fingers to zoom, drag it with one to move along. The strip '
+        'below is the whole sound: the frame is the part you see.',
+    "Allarga due dita sulla forma d'onda per ingrandire, trascinala con un dito per scorrere. La "
+        'striscia sotto è il suono intero: il riquadro è la parte che vedi.',
+  );
   static String get trimHint => _t(
     'Drag the red edges to keep only the part you want.',
     'Trascina i bordi rossi per tenere solo la parte che vuoi.',

@@ -33,7 +33,7 @@ use std::slice;
 use std::sync::PoisonError;
 use std::time::Duration;
 use std::time::Instant;
-use synth::{Command, GROUPS, Mix, Play};
+use synth::{Command, FilterKind, GROUPS, Mix, PadFilter, PitchBend, Play};
 use tape::Tape;
 
 /// Mirrors `PlaySettings` in Dart. See [`Play`] for what each one means.
@@ -49,9 +49,21 @@ pub struct PlaySettings {
     sustain: f32,
     release: f32,
     level: f32,
+    hold: f32,
+    curve: f32,
+    cutoff: f32,
+    resonance: f32,
+    filter_amount: f32,
+    filter_attack: f32,
+    filter_decay: f32,
+    filter_sustain: f32,
+    bend: f32,
+    bend_time: f32,
     key: u8,
     choke: u8,
     looped: u8,
+    /// 0 is none, 1 a lowpass, 2 a highpass.
+    filter: u8,
 }
 
 impl PlaySettings {
@@ -65,9 +77,28 @@ impl PlaySettings {
             end: self.end,
             semitones: self.semitones,
             attack: self.attack,
+            hold: self.hold,
             decay: self.decay,
             sustain: self.sustain,
             release: self.release,
+            curve: self.curve,
+            filter: PadFilter {
+                kind: match self.filter {
+                    1 => FilterKind::Lowpass,
+                    2 => FilterKind::Highpass,
+                    _ => FilterKind::Off,
+                },
+                cutoff: self.cutoff,
+                resonance: self.resonance,
+                amount: self.filter_amount,
+                attack: self.filter_attack,
+                decay: self.filter_decay,
+                sustain: self.filter_sustain,
+            },
+            bend: PitchBend {
+                semitones: self.bend,
+                time: self.bend_time,
+            },
             level: self.level,
             when: self.when,
         })

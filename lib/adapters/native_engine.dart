@@ -42,12 +42,34 @@ final class _PlaySettings extends Struct {
   external double release;
   @Float()
   external double level;
+  @Float()
+  external double hold;
+  @Float()
+  external double curve;
+  @Float()
+  external double cutoff;
+  @Float()
+  external double resonance;
+  @Float()
+  external double filterAmount;
+  @Float()
+  external double filterAttack;
+  @Float()
+  external double filterDecay;
+  @Float()
+  external double filterSustain;
+  @Float()
+  external double bend;
+  @Float()
+  external double bendTime;
   @Uint8()
   external int key;
   @Uint8()
   external int choke;
   @Uint8()
   external int looped;
+  @Uint8()
+  external int filter;
 }
 
 @Native<_Engine Function(Pointer<NativeFunction<_Listener>>)>(
@@ -393,6 +415,17 @@ class NativeEngine implements AudioEngine, Microphone {
         ..decay = settings.decay
         ..sustain = settings.sustain
         ..release = settings.release
+        ..hold = settings.hold
+        ..curve = settings.curve
+        ..cutoff = settings.filter.cutoff
+        ..resonance = settings.filter.resonance
+        ..filterAmount = settings.filter.amount
+        ..filterAttack = settings.filter.attack
+        ..filterDecay = settings.filter.decay
+        ..filterSustain = settings.filter.sustain
+        ..filter = settings.filter.kind.index
+        ..bend = settings.bend.semitones
+        ..bendTime = settings.bend.semitones == 0 ? 0 : settings.bend.time
         ..level = settings.volume * settings.volume * velocity
         ..key = ref.key
         ..choke = settings.choke

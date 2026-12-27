@@ -50,3 +50,11 @@ flutter test                 # interface, and its border with Rust
 
 - Android 10 or later. On iPhone and iPad the system chooses the output, not the app.
 - On macOS and Windows the app is not signed, so the system warns before opening it.
+
+## Signing Android releases
+
+Android installs an update only when it has the signature of the version already there. The key is
+not in this repository. The CI workflow reads it from the secrets `ANDROID_KEYSTORE` (the keystore
+in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. On your own computer, write
+`storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `android/key.properties`, which git
+ignores. Without a key the app is signed with the debug key of the computer that builds it.

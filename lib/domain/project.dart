@@ -1,5 +1,6 @@
 import 'clock.dart';
 import 'effects.dart';
+import 'envelope.dart';
 import 'pattern.dart';
 import 'scales.dart';
 import 'song.dart';
@@ -43,9 +44,13 @@ class PadSettings {
     this.end = 1,
     this.semitones = 0,
     this.attack = 0,
+    this.hold = 0,
     this.decay = 0,
     this.sustain = 1,
     this.release = 0.03,
+    this.curve = 0,
+    this.filter = const PadFilter(),
+    this.bend = const PitchBend(),
     this.gate = false,
     this.loop = false,
     this.choke = 0,
@@ -61,6 +66,16 @@ class PadSettings {
     decay: _number(json, 'decay', 0),
     sustain: _number(json, 'sustain', 1),
     release: _number(json, 'release', 0.03),
+    hold: _number(json, 'hold', 0),
+    curve: _number(json, 'curve', 0),
+    filter: switch (json['filter']) {
+      final Map<String, dynamic> filter => PadFilter.fromJson(filter),
+      _ => const PadFilter(),
+    },
+    bend: switch (json['bend']) {
+      final Map<String, dynamic> bend => PitchBend.fromJson(bend),
+      _ => const PitchBend(),
+    },
     gate: json['mode'] == 'gate',
     loop: json['loop'] as bool? ?? false,
     choke: (json['choke'] as num?)?.toInt() ?? 0,
@@ -76,9 +91,15 @@ class PadSettings {
 
   /// Envelope: times in seconds, sustain as a fraction of the volume.
   final double attack;
+  final double hold;
   final double decay;
   final double sustain;
   final double release;
+
+  /// From 0, straight lines, to 1, where most of the movement comes first.
+  final double curve;
+  final PadFilter filter;
+  final PitchBend bend;
 
   /// It stops when the pad is released, instead of playing to the end.
   final bool gate;
@@ -96,6 +117,10 @@ class PadSettings {
     decay: decay,
     sustain: sustain,
     release: release,
+    hold: hold,
+    curve: curve,
+    filter: filter,
+    bend: bend,
     gate: gate,
     loop: loop,
     choke: choke,
@@ -110,6 +135,10 @@ class PadSettings {
     double? decay,
     double? sustain,
     double? release,
+    double? hold,
+    double? curve,
+    PadFilter? filter,
+    PitchBend? bend,
     bool? gate,
     bool? loop,
     int? choke,
@@ -123,6 +152,10 @@ class PadSettings {
     decay: decay ?? this.decay,
     sustain: sustain ?? this.sustain,
     release: release ?? this.release,
+    hold: hold ?? this.hold,
+    curve: curve ?? this.curve,
+    filter: filter ?? this.filter,
+    bend: bend ?? this.bend,
     gate: gate ?? this.gate,
     loop: loop ?? this.loop,
     choke: choke ?? this.choke,
@@ -138,10 +171,69 @@ class PadSettings {
     'decay': decay,
     'sustain': sustain,
     'release': release,
+    'hold': hold,
+    'curve': curve,
+    'filter': filter.toJson(),
+    'bend': bend.toJson(),
     'mode': gate ? 'gate' : 'oneShot',
     'loop': loop,
     'choke': choke,
   };
+}
+
+/// Ready-made envelopes to start from.
+enum EnvelopePreset {
+  plain,
+  short,
+  punch,
+  soft,
+  swell,
+  pluck;
+
+  PadSettings applyTo(PadSettings pad) {
+    final rest = pad.copyWith(
+      attack: 0,
+      hold: 0,
+      decay: 0,
+      sustain: 1,
+      release: 0.03,
+      curve: 0,
+      filter: const PadFilter(),
+      bend: const PitchBend(),
+    );
+    return switch (this) {
+      plain => rest,
+      short => rest.copyWith(decay: 0.2, sustain: 0, curve: 0.5),
+      punch => rest.copyWith(
+        hold: 0.03,
+        decay: 0.25,
+        sustain: 0.3,
+        curve: 0.6,
+        bend: const PitchBend(semitones: 12, time: 0.06),
+      ),
+      // The release is only heard on pads that are held.
+      soft => rest.copyWith(
+        attack: 0.35,
+        decay: 0.5,
+        sustain: 0.8,
+        release: 1,
+        curve: 0.3,
+        gate: true,
+      ),
+      swell => rest.copyWith(attack: 1.2),
+      pluck => rest.copyWith(
+        decay: 0.6,
+        sustain: 0.2,
+        curve: 0.5,
+        filter: const PadFilter(
+          kind: FilterKind.lowpass,
+          cutoff: 0.3,
+          resonance: 0.5,
+          amount: 0.6,
+        ),
+      ),
+    };
+  }
 }
 
 /// One sound played across the sixteen pads.

@@ -364,9 +364,13 @@ mod tests {
             end: 1.0,
             semitones: 0.0,
             attack: 0.0,
+            hold: 0.0,
             decay: 0.0,
             sustain: 1.0,
             release: 0.03,
+            curve: 0.0,
+            filter: Default::default(),
+            bend: Default::default(),
             level: 1.0,
             when: 0.0,
         });

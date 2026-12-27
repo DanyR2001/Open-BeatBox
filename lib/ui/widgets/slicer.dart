@@ -10,6 +10,10 @@ import '../theme.dart';
 import 'fields.dart';
 import 'waveform.dart';
 
+/// Seconds on screen, at the most zoom and when looking at an edge.
+const _closest = 0.01;
+const _edgeView = 0.2;
+
 const _parts = [2, 4, 8, 16];
 
 /// Trims a sound and spreads it over the pads.
@@ -33,8 +37,23 @@ class _SlicerState extends State<Slicer> {
   int _count = 4;
   double _sensitivity = 0.5;
   List<double> _cuts = const [];
-  double _zoom = 1;
-  double _scroll = 0;
+  Region _view = (start: 0, end: 1);
+
+  double _spanOf(double seconds) => seconds / widget.sound.duration;
+
+  void _show(Region view) => setState(() => _view = view);
+
+  void _zoomBy(double factor) => _show(
+    zoomed(
+      _view,
+      factor,
+      (_view.start + _view.end) / 2,
+      smallest: _spanOf(_closest),
+    ),
+  );
+
+  /// An edge in the middle, near enough to place it on the first moment of a hit.
+  void _showEdge(double place) => _show(centredOn(place, _spanOf(_edgeView)));
 
   List<Region> _slices(LiveCut? live) => switch (_mode) {
     CutMode.even => sliceEvenly(widget.region, _count),
@@ -62,7 +81,7 @@ class _SlicerState extends State<Slicer> {
     live,
   ) {
     final slices = _slices(live);
-    final from = _scroll * (1 - 1 / _zoom);
+    final region = widget.region;
     void apply() => studio.sounds.assignSlices(
       studio.state.selected.group,
       widget.soundId,
@@ -79,7 +98,9 @@ class _SlicerState extends State<Slicer> {
       children: [
         Waveform(
           sound: widget.sound,
-          view: (start: from, end: from + 1 / _zoom),
+          view: _view,
+          smallestView: _spanOf(_closest),
+          onView: _show,
           region: widget.region,
           slices: slices,
           onTrim: (region) => studio.actions.editSelectedPad(
@@ -87,26 +108,43 @@ class _SlicerState extends State<Slicer> {
           ),
           onCut: _mode == CutMode.manual ? _toggleCut : null,
         ),
-        Text(_mode == CutMode.manual ? Strings.manualHint : Strings.trimHint),
+        WaveformOverview(
+          sound: widget.sound,
+          view: _view,
+          region: region,
+          onView: _show,
+        ),
         ControlRow(
           children: [
-            LabelledSlider(
-              label: Strings.zoom,
-              value: _zoom,
-              min: 1,
-              max: 32,
-              width: 180,
-              onChanged: (zoom) => setState(() => _zoom = zoom),
+            PressButton(
+              label: Strings.zoomOut,
+              icon: Icons.zoom_out,
+              onPressed: _view.end - _view.start >= 1
+                  ? null
+                  : () => _zoomBy(0.5),
             ),
-            if (_zoom > 1)
-              LabelledSlider(
-                label: Strings.scroll,
-                value: _scroll,
-                width: 180,
-                onChanged: (scroll) => setState(() => _scroll = scroll),
-              ),
+            Text('${(1 / (_view.end - _view.start)).round()}×'),
+            PressButton(
+              label: Strings.zoomIn,
+              icon: Icons.zoom_in,
+              onPressed: () => _zoomBy(2),
+            ),
+            PressButton(
+              label: Strings.showStart,
+              onPressed: () => _showEdge(region.start),
+            ),
+            PressButton(
+              label: Strings.showEnd,
+              onPressed: () => _showEdge(region.end),
+            ),
+            PressButton(
+              label: Strings.showAll,
+              onPressed: () => _show((start: 0, end: 1)),
+            ),
           ],
         ),
+        Text(_mode == CutMode.manual ? Strings.manualHint : Strings.trimHint),
+        Text(Strings.zoomHint),
         ControlRow(
           children: [
             Choice(

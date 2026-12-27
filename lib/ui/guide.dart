@@ -12,6 +12,49 @@ typedef Chapter = ({
 
 List<Chapter> get guide => isItalian ? _it : _en;
 
+const _accents = {'à': 'a', 'è': 'e', 'é': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u'};
+
+String _plain(String text) =>
+    text.toLowerCase().replaceAllMapped(RegExp('[àèéìòù]'), (match) {
+      return _accents[match[0]]!;
+    });
+
+/// The chapters that have all the words of [query], each with only the parts that answer.
+/// A chapter whose title answers comes first, and whole.
+List<Chapter> searchGuide(String query) {
+  final words = _plain(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (words.isEmpty) return guide;
+  bool answers(String text) {
+    final plain = _plain(text);
+    return words.every(plain.contains);
+  }
+
+  final byTitle = <Chapter>[];
+  final byContent = <Chapter>[];
+  for (final chapter in guide) {
+    if (answers(chapter.title)) {
+      byTitle.add(chapter);
+      continue;
+    }
+    // Steps only make sense together.
+    final part = (
+      title: chapter.title,
+      steps: chapter.steps.any(answers) ? chapter.steps : const <String>[],
+      text: chapter.text.where(answers).toList(),
+      controls: [
+        for (final (control, action) in chapter.controls)
+          if (answers('$control $action')) (control, action),
+      ],
+    );
+    if (part.steps.isNotEmpty ||
+        part.text.isNotEmpty ||
+        part.controls.isNotEmpty) {
+      byContent.add(part);
+    }
+  }
+  return [...byTitle, ...byContent];
+}
+
 // Texts are written in full in both languages.
 // ignore_for_file: lines_longer_than_80_chars
 const _en = <Chapter>[
@@ -146,16 +189,40 @@ const _en = <Chapter>[
   ),
 
   (
-    title: 'Tempo, strength and levels',
+    title: 'Tap the tempo, Click and Count-in',
+    steps: [],
+    text: [
+      'Three buttons at the top that help you play in time. The click is only heard: it never ends up in the pattern, in a sound or in a file.',
+    ],
+    controls: [
+      (
+        'Tap the tempo',
+        'Sets the speed without knowing the number. Listen to the song in your head and press the button on each beat, at least four times: the BPM follow you. From the BeatBox: Shift + cc1 on Sequencer',
+      ),
+      (
+        'BPM',
+        'The beats in a minute: 90 is calm, 120 a dance step, 170 very fast. Tap the number to type it',
+      ),
+      ('Click: off', 'No click. You keep time with your own drums'),
+      (
+        'Click: with Rec',
+        'The click sounds only while Rec is on. It is the most useful choice',
+      ),
+      (
+        'Click: always',
+        'It sounds whenever the music plays. Good for practising',
+      ),
+      (
+        'Count-in',
+        'If you press Rec with the music stopped, you first hear a bar of clicks, 1 2 3 4, and then it starts writing. It gives you time to move your hands to the pads. With the music already playing it does nothing',
+      ),
+    ],
+  ),
+  (
+    title: 'Strength and levels',
     steps: [],
     text: [],
     controls: [
-      ('Tap', 'Press it in time, or Shift + cc1 on Sequence, to set the tempo'),
-      ('Metronome', 'Off, only while recording, or always on'),
-      (
-        'Count-in',
-        'A bar of clicks before recording, when the music is stopped',
-      ),
       (
         'Soft, Normal, Loud',
         'How hard the next notes are, played or clicked. The grid shows them in three colours',
@@ -433,7 +500,7 @@ const _en = <Chapter>[
     steps: [
       'Open Sample and select a pad with Shift + pad, or by playing it.',
       'Press Record from microphone, make the sound and stop. Or press Import audio and choose one or more files: they go on that pad and the ones after it.',
-      'Drag the edges of the waveform to keep only the part you want. Zoom in for precision.',
+      'Drag the edges of the waveform to keep only the part you want. To be precise, pinch with two fingers or press Zoom in; Look at the start and Look at the end take you to the edges.',
       'To spread a long sound over the pads, choose how to slice it and press Put slices on this group.',
       'Shape it with the envelope: attack fades in, decay falls to the sustain level, release fades out when a held pad is let go.',
     ],
@@ -471,7 +538,7 @@ const _en = <Chapter>[
       ),
       (
         'By hand',
-        'Tap where you want the cut, tap a cut to remove it. For voices and difficult points; use Zoom',
+        'Tap where you want the cut, tap a cut to remove it. For voices and difficult points; zoom in first',
       ),
       (
         'By playing',
@@ -481,24 +548,53 @@ const _en = <Chapter>[
   ),
   (
     title: 'Envelope: the shape of a sound',
-    steps: [],
+    steps: [
+      'On the Sample page choose a pad and press one of the ready-made shapes under Start from. Play the pad and listen.',
+      'Drag the three points of the drawing: the first is the attack, the second decay and sustain together, the third the release.',
+      'Open Filter or Pitch to make those move at every hit too.',
+    ],
     text: [
-      'The envelope says how the volume of a sound moves from when you press the pad to when it goes quiet. The drawing on the Sample page shows its shape.',
-      'A soft chord: attack about 0.4, sustain high, release about 0.8. A short, dry bass: attack 0, decay about 0.2, sustain 0.',
+      'The envelope says how a sound moves from when you press the pad to when it goes quiet. It can move three things: the volume, a filter and the pitch.',
+      'Short times have most of the room on the controls, because there a few milliseconds change everything. A second has 1000 milliseconds (ms).',
+      'Undo takes everything back, and As recorded puts the pad back as it was at the beginning, except for volume, edges and pitch.',
     ],
     controls: [
       (
         'Attack',
         'How long it takes to reach full volume. At 0 it starts at once, higher it fades in',
       ),
-      ('Decay', 'After the peak, how long it takes to go down to the sustain'),
+      (
+        'Hold',
+        'How long it stays at full volume before going down. A few milliseconds make drums fuller',
+      ),
+      ('Decay', 'How long it takes to go down to the sustain'),
       (
         'Sustain',
-        'The volume at which it stays afterwards. It is a level, not a time. At 1 there is no drop, at 0 the sound ends with the decay',
+        'The volume at which it stays afterwards. It is a level, not a time. At 100% there is no drop, at 0 the sound ends with the decay',
       ),
       (
         'Release',
-        'How long it takes to fade when you let go. You hear it on pads set to Plays while held',
+        'How long it takes to fade when you let go. You hear it only with Plays while held',
+      ),
+      (
+        'Curve',
+        'At 0 the volume moves in a straight line. Higher, it moves fast at first and slowly at the end, as real instruments do',
+      ),
+      (
+        'Filter: frequency and resonance',
+        'Where the filter cuts, and how much it stresses that point. High resonance makes it whistle',
+      ),
+      (
+        'Filter: movement',
+        'How far the envelope moves the frequency. Above 0 it opens and closes again, below 0 the opposite. This gives the “wah” of synthesizers',
+      ),
+      (
+        'Pitch',
+        'The sound starts higher or lower and slides to its note. 12 to 24 semitones in 50 ms give a kick more punch; from below, it sounds like a voice sliding up',
+      ),
+      (
+        'Ready-made shapes',
+        'Short for tight drums and bass, Punch for kick and snare, Soft for chords, Swell for sounds that fade in, Plucked for a filter that closes',
       ),
     ],
   ),
@@ -843,19 +939,40 @@ const _it = <Chapter>[
   ),
 
   (
-    title: 'Tempo, forza e livelli',
+    title: 'Batti il tempo, Click e Conteggio',
+    steps: [],
+    text: [
+      'Tre tasti in alto che aiutano a suonare a tempo. Il click si sente e basta: non finisce mai nel pattern, in un suono o in un file.',
+    ],
+    controls: [
+      (
+        'Batti il tempo',
+        'Imposta la velocità senza sapere il numero. Pensa alla canzone che hai in testa e premi il tasto a ogni tempo, almeno quattro volte: i BPM ti seguono. Dal BeatBox: Shift + cc1 in Sequencer',
+      ),
+      (
+        'BPM',
+        'I battiti in un minuto: 90 è tranquillo, 120 è da ballare, 170 è velocissimo. Tocca il numero per scriverlo',
+      ),
+      ('Click: spento', 'Nessun click. Il tempo lo tieni con la tua batteria'),
+      (
+        'Click: solo con Rec',
+        'Il click suona solo mentre Rec è acceso. È la scelta più utile',
+      ),
+      (
+        'Click: sempre',
+        'Suona ogni volta che la musica va. Buono per esercitarsi',
+      ),
+      (
+        'Conteggio',
+        'Se premi Rec a musica ferma, senti prima una battuta di click, 1 2 3 4, e poi comincia a scrivere. Ti dà il tempo di portare le mani sui pad. Se la musica sta già suonando non fa nulla',
+      ),
+    ],
+  ),
+  (
+    title: 'Forza e livelli',
     steps: [],
     text: [],
     controls: [
-      (
-        'Batti',
-        'Premilo a tempo, oppure Shift + cc1 in Sequencer, per impostare il tempo',
-      ),
-      ('Metronomo', 'Spento, solo mentre registri, o sempre acceso'),
-      (
-        'Conteggio',
-        'Una battuta di click prima di registrare, quando la musica è ferma',
-      ),
       (
         'Piano, Normale, Forte',
         'La forza delle prossime note, suonate o scritte a mano. La griglia le mostra in tre colori',
@@ -1148,7 +1265,7 @@ const _it = <Chapter>[
     steps: [
       'Apri Campiona e seleziona un pad con Shift + pad, oppure suonandolo.',
       'Premi Registra dal microfono, fai il suono e ferma. Oppure premi Importa audio e scegli uno o più file: vanno su quel pad e su quelli dopo.',
-      'Trascina i bordi della forma d\'onda per tenere solo la parte che vuoi. Usa Zoom per essere preciso.',
+      'Trascina i bordi della forma d\'onda per tenere solo la parte che vuoi. Per essere preciso allarga due dita o premi Ingrandisci; Vedi l\'inizio e Vedi la fine ti portano ai bordi.',
       'Per distribuire un suono lungo sui pad, scegli come tagliarlo e premi Metti le fette su questo gruppo.',
       'Dagli forma con l\'inviluppo: l\'attacco lo fa entrare piano, il decadimento lo porta al livello di sostegno, il rilascio lo sfuma quando lasci il pad.',
     ],
@@ -1186,7 +1303,7 @@ const _it = <Chapter>[
       ),
       (
         'A mano',
-        'Tocca dove vuoi il taglio, tocca un taglio per toglierlo. Per voci e punti difficili; aiutati con Zoom',
+        'Tocca dove vuoi il taglio, tocca un taglio per toglierlo. Per voci e punti difficili; prima ingrandisci',
       ),
       (
         'Suonando',
@@ -1196,24 +1313,53 @@ const _it = <Chapter>[
   ),
   (
     title: 'Inviluppo: la forma di un suono',
-    steps: [],
+    steps: [
+      'Nella pagina Campiona scegli un pad e premi una delle forme pronte sotto Parti da. Suona il pad e ascolta.',
+      'Trascina i tre punti del disegno: il primo è l\'attacco, il secondo decadimento e sostegno insieme, il terzo il rilascio.',
+      'Apri Filtro o Intonazione per far muovere anche quelli a ogni colpo.',
+    ],
     text: [
-      'L\'inviluppo dice come si muove il volume di un suono da quando premi il pad a quando tace. Il disegno nella pagina Campiona ne mostra la forma.',
-      'Un accordo morbido: attacco circa 0,4, sostegno alto, rilascio circa 0,8. Un basso corto e secco: attacco 0, decadimento circa 0,2, sostegno 0.',
+      'L\'inviluppo dice come si muove un suono da quando premi il pad a quando tace. Può muovere tre cose: il volume, un filtro e l\'intonazione.',
+      'Sui comandi i tempi brevi hanno più spazio, perché lì pochi millesimi cambiano tutto. Un secondo ha 1000 millesimi (ms).',
+      'Annulla riporta indietro tutto, e Suono originale rimette il pad com\'era all\'inizio, tranne volume, bordi e intonazione di base.',
     ],
     controls: [
       (
         'Attacco',
         'Quanto ci mette ad arrivare al volume pieno. A 0 parte subito, più in alto entra sfumando',
       ),
-      ('Decadimento', 'Dopo il picco, quanto ci mette a scendere al sostegno'),
+      (
+        'Tenuta',
+        'Quanto resta al volume pieno prima di scendere. Pochi millesimi rendono la batteria più piena',
+      ),
+      ('Decadimento', 'Quanto ci mette a scendere al sostegno'),
       (
         'Sostegno',
-        'Il volume a cui resta dopo. È un livello, non un tempo. A 1 non scende, a 0 il suono finisce con il decadimento',
+        'Il volume a cui resta dopo. È un livello, non un tempo. Al 100% non scende, a 0 il suono finisce con il decadimento',
       ),
       (
         'Rilascio',
-        'Quanto ci mette a sfumare quando lasci. Si sente sui pad impostati su Suona finché lo tieni',
+        'Quanto ci mette a sfumare quando lasci. Si sente solo con Suona finché lo tieni',
+      ),
+      (
+        'Curva',
+        'A 0 il volume si muove in linea retta. Più in alto si muove veloce all\'inizio e piano alla fine, come gli strumenti veri',
+      ),
+      (
+        'Filtro: frequenza e risonanza',
+        'Dove taglia il filtro, e quanto mette in risalto quel punto. Con molta risonanza fischia',
+      ),
+      (
+        'Filtro: movimento',
+        'Di quanto l\'inviluppo sposta la frequenza. Sopra 0 si apre e si richiude, sotto 0 il contrario. È il «wah» dei sintetizzatori',
+      ),
+      (
+        'Intonazione',
+        'Il suono parte più acuto o più grave e scivola fino alla sua nota. Da 12 a 24 semitoni in 50 ms danno più botta a una cassa; dal basso sembra una voce che sale',
+      ),
+      (
+        'Forme pronte',
+        'Corto e secco per batteria e bassi asciutti, Più botta per cassa e rullante, Morbido per gli accordi, Entra piano per suoni che crescono, Pizzicato per un filtro che si chiude',
       ),
     ],
   ),

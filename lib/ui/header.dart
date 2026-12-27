@@ -142,7 +142,7 @@ class _Click extends StatelessWidget {
             onPressed: studio.actions.nextMetronome,
           ),
           PressButton(
-            label: Strings.countIn,
+            label: Strings.countIn(on: countIn),
             on: countIn,
             onPressed: () =>
                 studio.state.update(() => studio.state.countInOn = !countIn),
